@@ -22,7 +22,7 @@ Plataforma web oficial para la visualización del catálogo de productos y dispo
 - **Checkout Directo por WhatsApp**: Genera automáticamente un mensaje estructurado y prolijo con los productos, SKUs, totales y forma de pago para confirmar directamente con el equipo de ventas.
 - **Doble Modo de Operación**:
   - **Modo Supabase RPC**: Conectado directamente a la tienda de HD Racing (`hdracing@gmail.com`) en el backend SaaS de DH Motopartes mediante `get_public_catalog`.
-  - **Modo Local JSON (`hdracing_db.json`)**: Respaldo automático local si Supabase no está disponible.
+  - **Sin conexión**: si Supabase no responde, se muestra el último catálogo real guardado en el navegador del visitante, con aviso. Nunca se muestran productos de ejemplo.
 
 ---
 
@@ -33,7 +33,6 @@ HD-Racing-Web/
 ├── index.html            # Estructura semántica, accesibilidad y componentes UI
 ├── style.css             # Sistema de diseño dark racing, rojo pasión, animaciones y responsive
 ├── app.js                # Lógica del cliente, carrito, buscador Fuse.js, Supabase RPC y WhatsApp
-├── hdracing_db.json      # Base de datos de catálogo (productos, categorías y configuraciones)
 ├── hd-racing-logo.jpg    # Emblema e identidad oficial de HD Racing
 ├── vercel.json           # Configuración de despliegue en Vercel y reescritura de URLs
 ├── sync_to_github.py     # Script de sincronización con el inventario del sistema POS

@@ -160,54 +160,88 @@ function updateStoreStatus() {
 }
 
 /* ==========================================================================
-   DATA FETCHING (SUPABASE RPC WITH LOCAL JSON FALLBACK)
+   DATA FETCHING (SUPABASE RPC + ÚLTIMO CATÁLOGO REAL GUARDADO EN ESTE NAVEGADOR)
+   Si Supabase no responde, se muestra el último catálogo real que este
+   navegador ya cargó (con aviso). Nunca se muestran productos de ejemplo.
    ========================================================================== */
+const CATALOG_CACHE_KEY = 'hdracing_catalog_cache_v1';
+
+function saveCatalogCache(data) {
+    try {
+        localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
+    } catch (e) {
+        // Sin espacio o almacenamiento bloqueado: no es crítico
+    }
+}
+
+function readCatalogCache() {
+    try {
+        const raw = localStorage.getItem(CATALOG_CACHE_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        return parsed && parsed.data ? parsed : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function showCatalogNotice(html) {
+    let notice = document.getElementById('catalog-offline-notice');
+    const grid = document.getElementById('products-grid');
+    if (!notice && grid && grid.parentNode) {
+        notice = document.createElement('div');
+        notice.id = 'catalog-offline-notice';
+        notice.className = 'catalog-offline-notice';
+        grid.parentNode.insertBefore(notice, grid);
+    }
+    if (notice) {
+        notice.innerHTML = html;
+        notice.hidden = !html;
+    }
+}
+
 async function fetchCatalog() {
     if (supabaseClient) {
         try {
-            console.log(`Conectando con Supabase para la tienda HD Racing (${HDRACING_STORE_ID})...`);
             const { data: catalogData, error } = await supabaseClient.rpc('get_public_catalog', {
                 target_store_id: HDRACING_STORE_ID
             });
-
             if (!error && catalogData) {
-                console.log("Catálogo cargado con éxito desde Supabase:", catalogData);
+                saveCatalogCache(catalogData);
+                showCatalogNotice('');
                 populateCatalogData(catalogData);
                 return;
             }
-            if (error) {
-                console.warn("Error RPC Supabase, usando catálogo local de respaldo:", error);
-            }
+            if (error) console.warn("Error al consultar el catálogo en Supabase:", error);
         } catch (err) {
-            console.warn("Fallo RPC Supabase, usando catálogo local de respaldo:", err);
+            console.warn("Fallo de conexión con Supabase:", err);
         }
     }
 
-    // Respaldo local si Supabase no está disponible
-    await fetchLocalFallback();
-}
+    // Supabase no respondió: usar el último catálogo real guardado en este navegador
+    const cached = readCatalogCache();
+    if (cached) {
+        const when = new Date(cached.savedAt).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+        showCatalogNotice(`
+            <i data-lucide="wifi-off"></i>
+            <span>No pudimos actualizar el catálogo. Te mostramos el guardado el <strong>${when}</strong>:
+            precios y stock pueden haber cambiado, confirmalos por WhatsApp.</span>
+            <button type="button" class="btn btn-secondary" onclick="location.reload()">Reintentar</button>`);
+        populateCatalogData(cached.data);
+        return;
+    }
 
-async function fetchLocalFallback() {
-    try {
-        const response = await fetch('hdracing_db.json?v=' + Date.now());
-        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-        const data = await response.json();
-        console.log("Catálogo local cargado correctamente:", data);
-        // El respaldo local NO aporta datos de contacto/pago: esos solo vienen del sistema
-        populateCatalogData({ ...data, settings: {} });
-    } catch (err) {
-        console.error("Error cargando base de datos local:", err);
-        const grid = document.getElementById('products-grid');
-        if (grid) {
-            grid.innerHTML = `
-                <div class="grid-loading" style="color: var(--race-red);">
-                    <i data-lucide="alert-triangle" style="width: 48px; height: 48px; margin: 0 auto 12px; display: block;"></i>
-                    <p style="font-size: 16px; font-weight: 700;">No se pudo cargar el catálogo de productos.</p>
-                    <p style="font-size: 13px; color: var(--text-secondary); margin-top: 6px;">Por favor, reintentá recargar la página o consultanos directamente por WhatsApp.</p>
-                </div>
-            `;
-            if (window.lucide) lucide.createIcons();
-        }
+    // Sin conexión y sin catálogo guardado
+    const grid = document.getElementById('products-grid');
+    if (grid) {
+        grid.innerHTML = `
+            <div class="grid-loading" style="color: var(--race-red);">
+                <i data-lucide="alert-triangle" style="width: 48px; height: 48px; margin: 0 auto 12px; display: block;"></i>
+                <p style="font-size: 16px; font-weight: 700;">El catálogo no está disponible en este momento.</p>
+                <p style="font-size: 13px; color: var(--text-secondary); margin-top: 6px;">Puede ser un problema de conexión. Probá de nuevo en unos minutos.</p>
+                <button type="button" class="btn btn-secondary" style="margin-top: 16px;" onclick="location.reload()">Reintentar</button>
+            </div>
+        `;
+        if (window.lucide) lucide.createIcons();
     }
 }
 
